@@ -1,0 +1,60 @@
+--- a/include/wine/gdi_driver.h
++++ b/include/wine/gdi_driver.h
+@@ -331,7 +331,7 @@
+ };
+ 
+ W32KAPI struct window_surface *window_surface_create( const struct window_surface_funcs *funcs, HWND hwnd,
+-                                                      const RECT *rect, BITMAPINFO *info, HBITMAP bitmap );
++                                                      const RECT *rect, BITMAPINFO *info, HBITMAP bitmap, BOOL transparent );
+ W32KAPI void window_surface_add_ref( struct window_surface *surface );
+ W32KAPI void window_surface_release( struct window_surface *surface );
+ W32KAPI void window_surface_set_shape( struct window_surface *surface, HRGN shape_region );
+--- a/dlls/win32u/dce.c
++++ b/dlls/win32u/dce.c
+@@ -139,7 +139,7 @@
+     info->bmiHeader.biSizeImage   = get_dib_image_size( info );
+     info->bmiHeader.biCompression = BI_RGB;
+ 
+-    *window_surface = window_surface_create( &offscreen_window_surface_funcs, hwnd, surface_rect, info, 0 );
++    *window_surface = window_surface_create( &offscreen_window_surface_funcs, hwnd, surface_rect, info, 0, FALSE );
+ 
+     if (previous) window_surface_release( previous );
+ }
+@@ -252,7 +252,7 @@
+     info->bmiHeader.biSizeImage   = get_dib_image_size( info );
+     info->bmiHeader.biCompression = BI_RGB;
+ 
+-    if ((window_surface = window_surface_create( &scaled_surface_funcs, hwnd, surface_rect, info, 0 )))
++    if ((window_surface = window_surface_create( &scaled_surface_funcs, hwnd, surface_rect, info, 0, target_surface && target_surface->alpha_mask )))
+     {
+         surface = get_scaled_surface( window_surface );
+         surface->dpi = dpi;
+@@ -554,7 +554,7 @@
+ }
+ 
+ struct window_surface *window_surface_create( const struct window_surface_funcs *funcs, HWND hwnd,
+-                                              const RECT *rect, BITMAPINFO *info, HBITMAP bitmap )
++                                              const RECT *rect, BITMAPINFO *info, HBITMAP bitmap, BOOL transparent )
+ {
+     struct window_surface *surface;
+ 
+@@ -577,7 +577,7 @@
+ 
+     pthread_mutex_init( &surface->mutex, NULL );
+ 
+-    memset( window_surface_get_color( surface, info ), 0xff, info->bmiHeader.biSizeImage );
++    memset( window_surface_get_color( surface, info ), transparent ? 0x00 : 0xff, info->bmiHeader.biSizeImage );
+ 
+     TRACE( "created surface %p for hwnd %p rect %s\n", surface, hwnd, wine_dbgstr_rect( &surface->rect ) );
+     return surface;
+--- a/dlls/winex11.drv/bitblt.c
++++ b/dlls/winex11.drv/bitblt.c
+@@ -1933,7 +1933,7 @@
+         if (desc.hDeviceDc) NtUserReleaseDC( hwnd, desc.hDeviceDc );
+     }
+ 
+-    if (!(window_surface = window_surface_create( &x11drv_surface_funcs, hwnd, rect, info, bitmap )))
++    if (!(window_surface = window_surface_create( &x11drv_surface_funcs, hwnd, rect, info, bitmap, use_alpha )))
+     {
+         if (bitmap) NtGdiDeleteObjectApp( bitmap );
+         x11drv_image_destroy( image );
